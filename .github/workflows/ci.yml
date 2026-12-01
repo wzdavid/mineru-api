@@ -5,6 +5,9 @@ on:
     branches: [main, develop, "release/**"]
   pull_request:
 
+# All commands live in the Makefile; this workflow only dispatches targets,
+# so local `make ci` and CI run exactly the same checks.
+
 jobs:
   test:
     name: Control plane tests
@@ -22,10 +25,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r control/requirements-dev.txt
 
-      - name: Test and lint
-        run: |
-          PYTHONPATH=. python -m unittest discover -s tests -p 'test_control_*.py'
-          ruff check control tests
+      - name: Lint and test
+        run: make lint test
 
   docker-build:
     name: Control plane image
@@ -37,9 +38,33 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Build gateway image
-        uses: docker/build-push-action@v5
+        run: make docker-build-control CONTROL_IMAGE=thinkparse-control:test
+
+  mcp-test:
+    name: MCP server tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          context: .
-          file: ./control/Dockerfile
-          push: false
-          tags: thinkparse-control:test
+          python-version: "3.12"
+
+      - name: Install uv
+        run: python -m pip install --upgrade pip uv
+
+      - name: Lint and test
+        run: make lint-mcp test-mcp
+
+  mcp-docker-build:
+    name: MCP server image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build MCP image
+        run: make docker-build-mcp MCP_IMAGE=thinkparse-mcp:test
